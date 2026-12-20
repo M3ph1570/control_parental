@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Unlock device</title>
+  <style>
+    body { margin: 0; font-family: sans-serif; background: #101010; color: #eee; }
+    main { max-width: 420px; margin: 40px auto; padding: 0 16px; }
+    label, select, input, button { display: block; width: 100%; margin: 8px 0; box-sizing: border-box; }
+    input, select, button { padding: 10px; font-size: 16px; }
+    button { background: #00a4dc; color: #fff; border: 0; }
+    .err { color: #e57373; }
+    .ok { color: #81c784; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Unlock a device</h1>
+    <p>Sign in to Jellyfin in this browser first. The PIN unlocks only the device you select.</p>
+    <label for="device">Device</label>
+    <select id="device"></select>
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" />
+    <button id="go" type="button">Unlock</button>
+    <p id="msg"></p>
+  </main>
+  <script>
+    var params = new URLSearchParams(location.search);
+    var wanted = params.get('deviceId') || '';
+    var token = params.get('api_key') || localStorage.getItem('pinlock_token') || '';
+    function headers() {
+      var h = { 'Content-Type': 'application/json' };
+      if (token) h['X-Emby-Token'] = token;
+      return h;
+    }
+    fetch('/PerDevicePinLock/Devices', { headers: headers(), credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (devices) {
+        var sel = document.getElementById('device');
+        (devices || []).forEach(function (d) {
+          var opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.textContent = (d.deviceName || d.deviceId) + (d.unlocked ? ' (unlocked)' : '');
+          if (wanted && d.deviceId === wanted) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      })
+      .catch(function () {
+        document.getElementById('msg').textContent = 'Could not load devices. Open this page while signed in.';
+        document.getElementById('msg').className = 'err';
+      });
+    document.getElementById('go').onclick = function () {
+      var msg = document.getElementById('msg');
+      fetch('/PerDevicePinLock/Unlock', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: headers(),
+        body: JSON.stringify({ pin: document.getElementById('pin').value, deviceId: document.getElementById('device').value })
+      }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+        .then(function (res) {
+          msg.className = res.ok ? 'ok' : 'err';
+          msg.textContent = res.ok ? 'Device unlocked. You can return to the app.' : (res.body.message || 'Unlock failed.');
+        });
+    };
+  </script>
+</body>
+</html>

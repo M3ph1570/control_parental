@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish
+        run: dotnet publish Jellyfin.Plugin.PerDevicePinLock.csproj -c Release -o publish
+
+      - name: Package
+        id: package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP="perdevicepinlock_${VERSION}.zip"
+          cp publish/Jellyfin.Plugin.PerDevicePinLock.dll .
+          zip -j "$ZIP" Jellyfin.Plugin.PerDevicePinLock.dll
+          CHECKSUM=$(md5sum "$ZIP" | awk '{print $1}')
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Update manifest
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          version = os.environ["VERSION"]
+          checksum = os.environ["CHECKSUM"]
+          zip_name = os.environ["ZIP"]
+          path = "manifest.json"
+          data = json.load(open(path))
+          entry = {
+              "version": version if version.count(".") == 3 else version + ".0",
+              "changelog": "Release " + version,
+              "targetAbi": "12.4.0.0",
+              "sourceUrl": f"https://github.com/M3ph1570/control_parental/releases/download/v{version}/{zip_name}",
+              "checksum": checksum,
+              "timestamp": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          versions = [v for v in data[0]["versions"] if v.get("version") != entry["version"]]
+          data[0]["versions"] = [entry] + versions
+          json.dump(data, open(path, "w"), indent=2)
+          open(path, "a").write("\n")
+          PY
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+          ZIP: ${{ steps.package.outputs.zip }}
+
+      - name: Commit manifest
+        run: |
+          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git diff --cached --quiet || git commit -m "Update manifest for ${GITHUB_REF_NAME}"
+          git push origin HEAD:main || true
+
+      - name: GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.package.outputs.zip }}

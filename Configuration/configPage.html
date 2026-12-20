@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Per-Device PIN Lock</title>
+</head>
+<body>
+  <div class="content-primary">
+    <h2>Per-Device PIN Lock</h2>
+    <p>A correct PIN unlocks only the device that entered it. Other devices on the same account stay locked.</p>
+
+    <h3>Protected libraries</h3>
+    <div id="pdpin-libraries"></div>
+
+    <h3>Library name patterns</h3>
+    <p>Comma-separated. New libraries whose names contain a pattern are protected automatically.</p>
+    <input is="emby-input" id="pdpin-lib-patterns" type="text" />
+
+    <h3>Live TV patterns</h3>
+    <p>Matched against channel name, tags, and group.</p>
+    <input is="emby-input" id="pdpin-tv-patterns" type="text" />
+
+    <h3>Users and PINs</h3>
+    <div id="pdpin-users"></div>
+
+    <h3>Unlocked devices</h3>
+    <div id="pdpin-devices"></div>
+
+    <button is="emby-button" type="button" class="raised button-submit" id="pdpin-save">Save</button>
+    <p id="pdpin-msg"></p>
+  </div>
+  <script>
+    (function () {
+      var overview = null;
+      function load() {
+        ApiClient.getJSON(ApiClient.getUrl('PerDevicePinLock/Admin/Overview')).then(function (data) {
+          overview = data;
+          var libs = document.getElementById('pdpin-libraries');
+          libs.innerHTML = (data.libraries || []).map(function (lib) {
+            return '<label><input type="checkbox" data-lib="' + lib.id + '"' + (lib.isProtected ? ' checked' : '') + '> ' + lib.name + '</label><br>';
+          }).join('');
+          document.getElementById('pdpin-lib-patterns').value = (data.libraryNamePatterns || []).join(', ');
+          document.getElementById('pdpin-tv-patterns').value = (data.liveTvPatterns || []).join(', ');
+          document.getElementById('pdpin-users').innerHTML = (data.users || []).map(function (user) {
+            return '<div><label><input type="checkbox" data-user="' + user.userId + '"' + (user.enabled ? ' checked' : '') + '> ' + user.name + '</label> '
+              + '<input is="emby-input" type="password" data-pin="' + user.userId + '" placeholder="' + (user.hasPin ? 'New PIN (leave blank to keep)' : 'Set PIN') + '"></div>';
+          }).join('');
+          document.getElementById('pdpin-devices').innerHTML = (data.unlocked || []).map(function (d) {
+            return '<div>' + d.deviceName + ' · ' + d.deviceId
+              + ' <button is="emby-button" type="button" data-lock-user="' + d.userId + '" data-lock-device="' + d.deviceId + '">Lock Now</button></div>';
+          }).join('') || '<p>No devices are unlocked.</p>';
+          Array.prototype.forEach.call(document.querySelectorAll('[data-lock-device]'), function (btn) {
+            btn.onclick = function () {
+              ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('PerDevicePinLock/Admin/Lock'),
+                data: JSON.stringify({ userId: btn.getAttribute('data-lock-user'), deviceId: btn.getAttribute('data-lock-device') }),
+                contentType: 'application/json'
+              }).then(load);
+            };
+          });
+        });
+      }
+      document.getElementById('pdpin-save').onclick = function () {
+        var ids = [];
+        Array.prototype.forEach.call(document.querySelectorAll('[data-lib]'), function (box) {
+          if (box.checked) ids.push(box.getAttribute('data-lib'));
+        });
+        var users = [];
+        Array.prototype.forEach.call(document.querySelectorAll('[data-user]'), function (box) {
+          var id = box.getAttribute('data-user');
+          var pin = document.querySelector('[data-pin="' + id + '"]').value;
+          users.push({ userId: id, enabled: box.checked, pin: pin });
+        });
+        function split(value) {
+          return value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        }
+        ApiClient.ajax({
+          type: 'POST',
+          url: ApiClient.getUrl('PerDevicePinLock/Admin/Save'),
+          data: JSON.stringify({
+            protectedLibraryIds: ids,
+            libraryNamePatterns: split(document.getElementById('pdpin-lib-patterns').value),
+            liveTvPatterns: split(document.getElementById('pdpin-tv-patterns').value),
+            users: users
+          }),
+          contentType: 'application/json'
+        }).then(function () {
+          document.getElementById('pdpin-msg').textContent = 'Saved.';
+          load();
+        });
+      };
+      load();
+    })();
+  </script>
+</body>
+</html>
