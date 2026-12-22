@@ -35,7 +35,7 @@ Unlock state lives in memory and is keyed by `UserId` + `DeviceId`. Restarting J
 
 ### Jellyfin Web
 
-The plugin injects `GET /PerDevicePinLock/client.js` into `/web/` HTML responses. Server web files are not modified.
+The plugin injects `GET /PerDevicePinLock/client.js` into `/web/` HTML responses. Server web files are not modified. When the plugin rewrites HTML or `/Items` JSON, it asks Jellyfin for an uncompressed body and strips `Content-Encoding`, so Live TV channel clicks keep working in browsers that request gzip.
 
 When a signed-in user who requires a PIN opens a protected library or a matching Live TV view, the script shows a PIN dialog. `POST /PerDevicePinLock/Unlock` unlocks only the current browser `DeviceId`. After a successful unlock the page reloads.
 
@@ -136,7 +136,7 @@ El estado de desbloqueo vive en memoria y se indexa por `UserId` + `DeviceId`. A
 
 ### Jellyfin Web
 
-El plugin inyecta `GET /PerDevicePinLock/client.js` en las respuestas HTML de `/web/`. No se modifican los archivos web del servidor.
+El plugin inyecta `GET /PerDevicePinLock/client.js` en las respuestas HTML de `/web/`. No se modifican los archivos web del servidor. Cuando reescribe HTML o JSON de `/Items`, pide a Jellyfin el cuerpo sin comprimir y quita `Content-Encoding`, para que el clic en un canal de Live TV siga funcionando en navegadores que piden gzip.
 
 Cuando un usuario autenticado que requiere PIN abre una biblioteca protegida o una vista de Live TV coincidente, el script muestra un diálogo de PIN. `POST /PerDevicePinLock/Unlock` desbloquea solo el `DeviceId` del navegador actual. Tras un desbloqueo correcto la página se recarga.
 
