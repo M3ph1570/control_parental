@@ -67,6 +67,10 @@ public sealed class ParentalFilterMiddleware
             return;
         }
 
+        // Ask Jellyfin for an uncompressed body. Rewriting a gzip payload corrupts
+        // Live TV item JSON and the web client then ignores channel clicks.
+        context.Request.Headers.Remove("Accept-Encoding");
+
         var original = context.Response.Body;
         await using var buffer = new MemoryStream();
         context.Response.Body = buffer;
@@ -88,9 +92,7 @@ public sealed class ParentalFilterMiddleware
                 }
 
                 var bytes = Encoding.UTF8.GetBytes(html);
-                context.Response.ContentLength = bytes.Length;
-                context.Response.Body = original;
-                await original.WriteAsync(bytes);
+                await WriteUncompressedAsync(context, original, bytes);
                 return;
             }
 
@@ -99,9 +101,7 @@ public sealed class ParentalFilterMiddleware
                 var json = await new StreamReader(buffer, Encoding.UTF8).ReadToEndAsync();
                 var filtered = FilterCatalog(context, json);
                 var bytes = Encoding.UTF8.GetBytes(filtered);
-                context.Response.ContentLength = bytes.Length;
-                context.Response.Body = original;
-                await original.WriteAsync(bytes);
+                await WriteUncompressedAsync(context, original, bytes);
                 return;
             }
 
@@ -113,6 +113,14 @@ public sealed class ParentalFilterMiddleware
         {
             context.Response.Body = original;
         }
+    }
+
+    private static async Task WriteUncompressedAsync(HttpContext context, Stream original, byte[] bytes)
+    {
+        context.Response.Headers.Remove("Content-Encoding");
+        context.Response.ContentLength = bytes.Length;
+        context.Response.Body = original;
+        await original.WriteAsync(bytes);
     }
 
     private bool ShouldBlockPlayback(HttpContext context, string path)
