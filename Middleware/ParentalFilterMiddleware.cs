@@ -59,6 +59,7 @@ public sealed class ParentalFilterMiddleware
 
         var filterJson = ShouldFilterCatalog(path);
         var injectHtml = path.StartsWith("/web", StringComparison.OrdinalIgnoreCase)
+            && !path.Contains("ConfigurationPage", StringComparison.OrdinalIgnoreCase)
             && HttpMethods.IsGet(context.Request.Method);
 
         if (!filterJson && !injectHtml)

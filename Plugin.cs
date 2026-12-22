@@ -18,7 +18,55 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         : base(applicationPaths, xmlSerializer)
     {
         Instance = this;
+        EnsureDefaultPatterns();
     }
+
+    private void EnsureDefaultPatterns()
+    {
+        var config = Configuration;
+        var changed = false;
+        if (config.LibraryNamePatterns.Count == 0)
+        {
+            config.LibraryNamePatterns = new List<string> { "XXX", "18+", "Adult", "NSFW", "Adultos", "Hentai" };
+            changed = true;
+        }
+        else
+        {
+            var unique = DistinctPatterns(config.LibraryNamePatterns);
+            if (unique.Count != config.LibraryNamePatterns.Count)
+            {
+                config.LibraryNamePatterns = unique;
+                changed = true;
+            }
+        }
+
+        if (config.LiveTvPatterns.Count == 0)
+        {
+            config.LiveTvPatterns = new List<string> { "XXX", "18+", "Adult", "NSFW", "Adultos" };
+            changed = true;
+        }
+        else
+        {
+            var unique = DistinctPatterns(config.LiveTvPatterns);
+            if (unique.Count != config.LiveTvPatterns.Count)
+            {
+                config.LiveTvPatterns = unique;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            UpdateConfiguration(config);
+        }
+    }
+
+    private static List<string> DistinctPatterns(IEnumerable<string> patterns)
+        => patterns
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     public static Plugin? Instance { get; private set; }
 

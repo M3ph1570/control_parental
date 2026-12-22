@@ -66,11 +66,11 @@ Users who do not require a PIN are unaffected.
 
 ### Administration
 
-Dashboard → Plugins → Per-Device PIN Lock:
+Dashboard → Plugins → Per-Device PIN Lock opens the settings page. The page lists every Jellyfin user first, then every library:
 
+- Enable protection per user and set or replace a PIN. Leaving the PIN field blank keeps the current hash. A user without a stored PIN is not locked.
 - Check the libraries that require a PIN. The list comes from `ILibraryManager.GetVirtualFolders()`.
 - Edit library name patterns and Live TV patterns.
-- Enable protection per user and set or replace a PIN. Leaving the PIN field blank keeps the current hash.
 - See unlocked `(user, device)` pairs and lock any of them immediately.
 
 ### API
@@ -167,11 +167,11 @@ Los usuarios que no requieren PIN no se ven afectados.
 
 ### Administración
 
-Dashboard → Plugins → Per-Device PIN Lock:
+Dashboard → Plugins → Per-Device PIN Lock abre la página de ajustes. La página lista primero todos los usuarios de Jellyfin y después todas las bibliotecas:
 
+- Active la protección por usuario y asigne o cambie un PIN. Si el campo del PIN queda vacío, se conserva el hash actual. Un usuario sin PIN guardado no queda bloqueado.
 - Marque las bibliotecas que requieren PIN. La lista sale de `ILibraryManager.GetVirtualFolders()`.
 - Edite los patrones de nombre de biblioteca y los patrones de Live TV.
-- Active la protección por usuario y asigne o cambie un PIN. Si el campo del PIN queda vacío, se conserva el hash actual.
 - Vea los pares `(usuario, dispositivo)` desbloqueados y bloquee cualquiera de inmediato.
 
 ### API
