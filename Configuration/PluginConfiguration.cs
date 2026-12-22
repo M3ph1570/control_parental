@@ -8,10 +8,10 @@ public class PluginConfiguration : BasePluginConfiguration
     public List<string> ProtectedLibraryIds { get; set; } = new();
 
     /// <summary>Case-insensitive substrings. A new library whose name matches is protected automatically.</summary>
-    public List<string> LibraryNamePatterns { get; set; } = new() { "XXX", "18+", "Adult", "NSFW", "Adultos", "Hentai" };
+    public List<string> LibraryNamePatterns { get; set; } = new();
 
     /// <summary>Case-insensitive substrings matched against Live TV channel name, tags, or group.</summary>
-    public List<string> LiveTvPatterns { get; set; } = new() { "XXX", "18+", "Adult", "NSFW", "Adultos" };
+    public List<string> LiveTvPatterns { get; set; } = new();
 
     public List<UserPinEntry> Users { get; set; } = new();
 }
