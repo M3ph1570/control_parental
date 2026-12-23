@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.PerDevicePinLock.Services;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Net;
+using MediaBrowser.Controller.Session;
 using Microsoft.AspNetCore.Http;
 
 namespace Jellyfin.Plugin.PerDevicePinLock.Middleware;
@@ -22,17 +24,23 @@ public sealed class ParentalFilterMiddleware
     private readonly ParentalStateService _state;
     private readonly ParentalPolicyService _policy;
     private readonly IUserManager _users;
+    private readonly IAuthorizationContext _authorization;
+    private readonly ISessionManager _sessions;
 
     public ParentalFilterMiddleware(
         RequestDelegate next,
         ParentalStateService state,
         ParentalPolicyService policy,
-        IUserManager users)
+        IUserManager users,
+        IAuthorizationContext authorization,
+        ISessionManager sessions)
     {
         _next = next;
         _state = state;
         _policy = policy;
         _users = users;
+        _authorization = authorization;
+        _sessions = sessions;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -42,14 +50,14 @@ public sealed class ParentalFilterMiddleware
         if (path.Equals("/Sessions/Logout", StringComparison.OrdinalIgnoreCase)
             && HttpMethods.IsPost(context.Request.Method))
         {
-            var identity = ReadIdentity(context);
+            var identity = await ResolveIdentityAsync(context).ConfigureAwait(false);
             if (identity.UserId is Guid uid && !string.IsNullOrEmpty(identity.DeviceId))
             {
                 _state.Lock(uid, identity.DeviceId);
             }
         }
 
-        if (ShouldBlockPlayback(context, path))
+        if (await ShouldBlockPlaybackAsync(context, path).ConfigureAwait(false))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.ContentType = "application/json";
@@ -84,7 +92,7 @@ public sealed class ParentalFilterMiddleware
             if (injectHtml && contentType.Contains("text/html", StringComparison.OrdinalIgnoreCase) && context.Response.StatusCode == 200)
             {
                 var html = await new StreamReader(buffer, Encoding.UTF8).ReadToEndAsync();
-                const string tag = "<script src=\"/PerDevicePinLock/client.js?v=1.0.4\" defer></script>";
+                const string tag = "<script src=\"/PerDevicePinLock/client.js?v=1.0.5g\" defer></script>";
                 html = Regex.Replace(
                     html,
                     "<script src=\"/PerDevicePinLock/client\\.js[^\"]*\" defer></script>",
@@ -102,8 +110,11 @@ public sealed class ParentalFilterMiddleware
             if (filterJson && contentType.Contains("json", StringComparison.OrdinalIgnoreCase) && context.Response.StatusCode == 200)
             {
                 var json = await new StreamReader(buffer, Encoding.UTF8).ReadToEndAsync();
-                var filtered = FilterCatalog(context, json);
+                var filtered = await FilterCatalogAsync(context, json).ConfigureAwait(false);
                 var bytes = Encoding.UTF8.GetBytes(filtered);
+                // Unlock state changes the catalog body for the same URL.
+                context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+                context.Response.Headers.Pragma = "no-cache";
                 await WriteUncompressedAsync(context, original, bytes);
                 return;
             }
@@ -126,14 +137,14 @@ public sealed class ParentalFilterMiddleware
         await original.WriteAsync(bytes);
     }
 
-    private bool ShouldBlockPlayback(HttpContext context, string path)
+    private async Task<bool> ShouldBlockPlaybackAsync(HttpContext context, string path)
     {
         if (!IsPlaybackPath(path))
         {
             return false;
         }
 
-        var identity = ReadIdentity(context);
+        var identity = await ResolveIdentityAsync(context).ConfigureAwait(false);
         if (identity.UserId is not Guid userId || !_policy.UserRequiresPin(userId))
         {
             return false;
@@ -169,9 +180,9 @@ public sealed class ParentalFilterMiddleware
             || path.Contains("/LiveTv/Channels", StringComparison.OrdinalIgnoreCase);
     }
 
-    private string FilterCatalog(HttpContext context, string json)
+    private async Task<string> FilterCatalogAsync(HttpContext context, string json)
     {
-        var identity = ReadIdentity(context);
+        var identity = await ResolveIdentityAsync(context).ConfigureAwait(false);
         if (identity.UserId is not Guid userId || !_policy.UserRequiresPin(userId) || _state.IsUnlocked(userId, identity.DeviceId))
         {
             return json;
@@ -245,36 +256,8 @@ public sealed class ParentalFilterMiddleware
     }
 
     public static (Guid? UserId, string DeviceId, string DeviceName) ReadIdentity(HttpContext context)
-    {
-        var header = context.Request.Headers["X-Emby-Authorization"].FirstOrDefault()
-            ?? context.Request.Headers.Authorization.FirstOrDefault()
-            ?? string.Empty;
-        var deviceId = ReadAuthValue(header, "DeviceId")
-            ?? context.Request.Query["deviceId"].FirstOrDefault()
-            ?? string.Empty;
-        var deviceName = ReadAuthValue(header, "Device") ?? deviceId;
-        Guid? userId = null;
+        => ParentalIdentity.Current(context);
 
-        var userClaim = context.User?.FindFirst("Jellyfin-UserId")?.Value
-            ?? context.Request.Query["userId"].FirstOrDefault();
-        if (Guid.TryParse(userClaim, out var parsed))
-        {
-            userId = parsed;
-        }
-
-        var path = context.Request.Path.Value ?? string.Empty;
-        var userMatch = Regex.Match(path, @"/Users/([0-9a-fA-F-]{32,36})", RegexOptions.IgnoreCase);
-        if (userId is null && userMatch.Success && Guid.TryParse(userMatch.Groups[1].Value, out var fromPath))
-        {
-            userId = fromPath;
-        }
-
-        return (userId, deviceId, deviceName);
-    }
-
-    private static string? ReadAuthValue(string header, string key)
-    {
-        var match = Regex.Match(header, key + "=\"([^\"]+)\"", RegexOptions.IgnoreCase);
-        return match.Success ? match.Groups[1].Value : null;
-    }
+    private Task<(Guid? UserId, string DeviceId, string DeviceName)> ResolveIdentityAsync(HttpContext context)
+        => ParentalIdentity.ResolveAsync(context, _authorization, _sessions);
 }

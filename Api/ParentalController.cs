@@ -2,6 +2,7 @@ using Jellyfin.Plugin.PerDevicePinLock.Configuration;
 using Jellyfin.Plugin.PerDevicePinLock.Middleware;
 using Jellyfin.Plugin.PerDevicePinLock.Services;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Net;
 using MediaBrowser.Controller.Session;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -17,17 +18,20 @@ public class ParentalController : ControllerBase
     private readonly ParentalPolicyService _policy;
     private readonly IUserManager _users;
     private readonly ISessionManager _sessions;
+    private readonly IAuthorizationContext _authorization;
 
     public ParentalController(
         ParentalStateService state,
         ParentalPolicyService policy,
         IUserManager users,
-        ISessionManager sessions)
+        ISessionManager sessions,
+        IAuthorizationContext authorization)
     {
         _state = state;
         _policy = policy;
         _users = users;
         _sessions = sessions;
+        _authorization = authorization;
     }
 
     [HttpGet("client.js")]
@@ -55,9 +59,9 @@ public class ParentalController : ControllerBase
 
     [HttpGet("Status")]
     [Authorize]
-    public ActionResult<object> Status()
+    public async Task<ActionResult<object>> Status()
     {
-        var identity = ParentalFilterMiddleware.ReadIdentity(HttpContext);
+        var identity = await ParentalIdentity.ResolveAsync(HttpContext, _authorization, _sessions).ConfigureAwait(false);
         var userId = CurrentUserId() ?? identity.UserId;
         var unlocked = userId is Guid uid && _state.IsUnlocked(uid, identity.DeviceId);
         var libraries = _policy.ListLibraries().Where(l => l.Protected).Select(l => new { l.Id, l.Name });
@@ -103,7 +107,7 @@ public class ParentalController : ControllerBase
 
     [HttpPost("Unlock")]
     [Authorize]
-    public ActionResult Unlock([FromBody] PinRequest request)
+    public async Task<ActionResult> Unlock([FromBody] PinRequest request)
     {
         var userId = CurrentUserId();
         if (userId is null)
@@ -117,21 +121,22 @@ public class ParentalController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "invalid_pin", message = "PIN incorrect." });
         }
 
-        var identity = ParentalFilterMiddleware.ReadIdentity(HttpContext);
-        var deviceId = string.IsNullOrWhiteSpace(request.DeviceId) ? identity.DeviceId : request.DeviceId;
+        var identity = await ParentalIdentity.ResolveAsync(HttpContext, _authorization, _sessions).ConfigureAwait(false);
+        var requested = ParentalIdentity.Decode(request.DeviceId);
+        var deviceId = string.IsNullOrWhiteSpace(requested) ? identity.DeviceId : requested;
         if (string.IsNullOrWhiteSpace(deviceId))
         {
             return BadRequest(new { error = "device_required", message = "DeviceId is required." });
         }
 
-        var session = _sessions.Sessions.FirstOrDefault(s => s.UserId == userId.Value && s.DeviceId == deviceId);
+        var session = _sessions.Sessions.FirstOrDefault(s => s.UserId == userId.Value && string.Equals(s.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase));
         _state.Unlock(userId.Value, deviceId, session?.DeviceName ?? identity.DeviceName);
         return Ok(new { unlocked = true, deviceId });
     }
 
     [HttpPost("Lock")]
     [Authorize]
-    public ActionResult Lock([FromBody] PinRequest? request)
+    public async Task<ActionResult> Lock([FromBody] PinRequest? request)
     {
         var userId = CurrentUserId();
         if (userId is null)
@@ -139,8 +144,9 @@ public class ParentalController : ControllerBase
             return Unauthorized();
         }
 
-        var identity = ParentalFilterMiddleware.ReadIdentity(HttpContext);
-        var deviceId = string.IsNullOrWhiteSpace(request?.DeviceId) ? identity.DeviceId : request!.DeviceId;
+        var identity = await ParentalIdentity.ResolveAsync(HttpContext, _authorization, _sessions).ConfigureAwait(false);
+        var requested = ParentalIdentity.Decode(request?.DeviceId);
+        var deviceId = string.IsNullOrWhiteSpace(requested) ? identity.DeviceId : requested;
         _state.Lock(userId.Value, deviceId ?? string.Empty);
         return Ok(new { unlocked = false, deviceId });
     }

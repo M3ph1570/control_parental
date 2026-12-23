@@ -9,12 +9,12 @@
     "imageUrl": "https://raw.githubusercontent.com/M3ph1570/control_parental/main/images/logo.png",
     "versions": [
       {
-        "version": "1.0.4.0",
-        "changelog": "Show the PIN dialog in Jellyfin Web and authenticate Status, Unlock, and Lock with the browser session.",
+        "version": "1.0.5.0",
+        "changelog": "After a correct PIN, reopen the current library on this device and keep the same DeviceId for catalog filtering.",
         "targetAbi": "12.4.0.0",
-        "sourceUrl": "https://github.com/M3ph1570/control_parental/releases/download/v1.0.4.0/perdevicepinlock_1.0.4.0.zip",
-        "checksum": "92c62bfdf6ea1b74bd3112829563e31d",
-        "timestamp": "2026-12-23T02:24:37Z"
+        "sourceUrl": "https://github.com/M3ph1570/control_parental/releases/download/v1.0.5.0/perdevicepinlock_1.0.5.0.zip",
+        "checksum": "6f8e14f54bf6df7a21330248131a8f5a",
+        "timestamp": "2026-12-23T04:29:44Z"
       },
       {
         "version": "1.0.3.0",
