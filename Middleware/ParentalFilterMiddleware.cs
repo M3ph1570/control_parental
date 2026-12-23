@@ -84,13 +84,15 @@ public sealed class ParentalFilterMiddleware
             if (injectHtml && contentType.Contains("text/html", StringComparison.OrdinalIgnoreCase) && context.Response.StatusCode == 200)
             {
                 var html = await new StreamReader(buffer, Encoding.UTF8).ReadToEndAsync();
-                const string tag = "<script src=\"/PerDevicePinLock/client.js\" defer></script>";
-                if (!html.Contains("/PerDevicePinLock/client.js", StringComparison.Ordinal))
-                {
-                    html = html.Contains("</body>", StringComparison.OrdinalIgnoreCase)
-                        ? html.Replace("</body>", tag + "</body>", StringComparison.OrdinalIgnoreCase)
-                        : html + tag;
-                }
+                const string tag = "<script src=\"/PerDevicePinLock/client.js?v=1.0.4\" defer></script>";
+                html = Regex.Replace(
+                    html,
+                    "<script src=\"/PerDevicePinLock/client\\.js[^\"]*\" defer></script>",
+                    string.Empty,
+                    RegexOptions.IgnoreCase);
+                html = html.Contains("</body>", StringComparison.OrdinalIgnoreCase)
+                    ? html.Replace("</body>", tag + "</body>", StringComparison.OrdinalIgnoreCase)
+                    : html + tag;
 
                 var bytes = Encoding.UTF8.GetBytes(html);
                 await WriteUncompressedAsync(context, original, bytes);

@@ -35,7 +35,14 @@ public class ParentalController : ControllerBase
     public IActionResult ClientScript()
     {
         var stream = Plugin.OpenResource("Resources.client.js");
-        return stream is null ? NotFound() : File(stream, "application/javascript");
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
+        return File(stream, "application/javascript");
     }
 
     [HttpGet("unlock-page")]
