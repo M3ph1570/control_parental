@@ -52,6 +52,7 @@ jobs:
           }
           versions = [v for v in data[0]["versions"] if v.get("version") != entry["version"]]
           data[0]["versions"] = [entry] + versions
+          data[0]["imageUrl"] = "https://raw.githubusercontent.com/M3ph1570/control_parental/main/images/logo.png"
           json.dump(data, open(path, "w"), indent=2)
           open(path, "a").write("\n")
           PY

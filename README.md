@@ -101,7 +101,7 @@ In Jellyfin Dashboard → Plugins → Repositories, add:
 
 `https://raw.githubusercontent.com/M3ph1570/control_parental/main/manifest.json`
 
-Tagged releases are built by `.github/workflows/release.yml`. The workflow publishes the DLL, zips it, writes the MD5 checksum, and updates `manifest.json`.
+The catalog image comes from `imageUrl` in `manifest.json`, which points to `images/logo.png` on `main`. Tagged releases are built by `.github/workflows/release.yml`. The workflow publishes the DLL, zips it, writes the MD5 checksum, and updates `manifest.json`.
 
 ### License
 
@@ -202,7 +202,7 @@ En Jellyfin Dashboard → Plugins → Repositories, agregue:
 
 `https://raw.githubusercontent.com/M3ph1570/control_parental/main/manifest.json`
 
-Las publicaciones etiquetadas las construye `.github/workflows/release.yml`. El flujo publica la DLL, genera el zip, calcula el MD5 y actualiza `manifest.json`.
+La imagen del catálogo sale de `imageUrl` en `manifest.json`, que apunta a `images/logo.png` en `main`. Las publicaciones etiquetadas las construye `.github/workflows/release.yml`. El flujo publica la DLL, genera el zip, calcula el MD5 y actualiza `manifest.json`.
 
 ### Licencia
 
