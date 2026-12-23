@@ -3,17 +3,50 @@
   window.__perDevicePinLock = true;
 
   var statusCache = null;
+  var prompting = false;
+
+  function field(obj, camel, pascal) {
+    if (!obj) return '';
+    if (obj[camel] != null && obj[camel] !== '') return obj[camel];
+    if (obj[pascal] != null && obj[pascal] !== '') return obj[pascal];
+    return '';
+  }
+
+  function authHeaders() {
+    var headers = { 'Content-Type': 'application/json' };
+    try {
+      if (window.ApiClient && ApiClient.accessToken) {
+        var tok = ApiClient.accessToken();
+        if (tok) {
+          var deviceId = '';
+          try { deviceId = ApiClient.deviceId ? ApiClient.deviceId() : ''; } catch (e0) {}
+          headers['X-Emby-Token'] = tok;
+          headers.Authorization = 'MediaBrowser Client="Jellyfin Web", Device="Web", DeviceId="' +
+            deviceId + '", Version="1.0.0", Token="' + tok + '"';
+        }
+      }
+    } catch (e1) {}
+    return headers;
+  }
 
   function api(path, options) {
     options = options || {};
-    var headers = options.headers || {};
-    headers['Content-Type'] = 'application/json';
-    if (window.ApiClient && ApiClient.accessToken) {
-      headers['X-Emby-Token'] = ApiClient.accessToken();
+    var method = options.method || 'GET';
+    if (window.ApiClient && typeof ApiClient.ajax === 'function') {
+      var req = {
+        type: method,
+        url: ApiClient.getUrl(String(path || '').replace(/^\//, '')),
+        dataType: 'json'
+      };
+      if (options.body) {
+        req.data = JSON.stringify(options.body);
+        req.contentType = 'application/json';
+      }
+      return ApiClient.ajax(req);
     }
     return fetch(path, {
-      method: options.method || 'GET',
-      headers: headers,
+      method: method,
+      headers: authHeaders(),
       credentials: 'same-origin',
       body: options.body ? JSON.stringify(options.body) : undefined
     }).then(function (res) {
@@ -59,6 +92,18 @@
           .then(function () { close(true); })
           .catch(function () { overlay.querySelector('#pdpin-error').hidden = false; });
       };
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') overlay.querySelector('#pdpin-ok').click();
+      });
+    });
+  }
+
+  function promptPin() {
+    if (prompting) return;
+    prompting = true;
+    askPin().then(function (ok) {
+      prompting = false;
+      if (ok) location.reload();
     });
   }
 
@@ -66,26 +111,39 @@
     return (location.hash || '').toLowerCase();
   }
 
+  function hashNorm() {
+    return hash().replace(/-/g, '');
+  }
+
+  function requiresPin(status) {
+    return !!(status && (status.requiresPin || status.RequiresPin));
+  }
+
+  function isUnlocked(status) {
+    return !!(status && (status.unlocked || status.Unlocked));
+  }
+
   function looksProtected(status) {
-    if (!status || !status.requiresPin || status.unlocked) return false;
+    if (!status || !requiresPin(status) || isUnlocked(status)) return false;
     var h = hash();
-    var libs = status.protectedLibraries || [];
+    var hn = hashNorm();
+    var libs = status.protectedLibraries || status.ProtectedLibraries || [];
     for (var i = 0; i < libs.length; i++) {
-      var id = String(libs[i].id || '').replace(/-/g, '').toLowerCase();
-      var name = String(libs[i].name || '').toLowerCase();
-      if ((id && h.indexOf(id) >= 0) || (name && h.indexOf(encodeURIComponent(name)) >= 0) || (name && h.indexOf(name) >= 0)) {
-        return true;
-      }
+      var id = String(field(libs[i], 'id', 'Id') || '').replace(/-/g, '').toLowerCase();
+      var name = String(field(libs[i], 'name', 'Name') || '').toLowerCase();
+      if (id && hn.indexOf(id) >= 0) return true;
+      if (name && (h.indexOf(name) >= 0 || h.indexOf(encodeURIComponent(name)) >= 0)) return true;
     }
-    var patterns = (status.libraryNamePatterns || []).concat(status.liveTvPatterns || []);
+    var patterns = (status.libraryNamePatterns || status.LibraryNamePatterns || [])
+      .concat(status.liveTvPatterns || status.LiveTvPatterns || []);
     for (var j = 0; j < patterns.length; j++) {
       var p = String(patterns[j] || '').toLowerCase();
       if (p && h.indexOf(p) >= 0) return true;
     }
-    return h.indexOf('livetv') >= 0 && (status.liveTvPatterns || []).length > 0 && /adult|xxx|18|hentai|nsfw/.test(h);
+    var livePatterns = status.liveTvPatterns || status.LiveTvPatterns || [];
+    return h.indexOf('livetv') >= 0 && livePatterns.length > 0 && /adult|xxx|18|hentai|nsfw/.test(h);
   }
 
-  var prompting = false;
   function evaluate() {
     var h = hash();
     if (h.indexOf('/home') >= 0 || h === '' || h === '#/' || h.indexOf('login') >= 0) {
@@ -95,12 +153,13 @@
     }
     loadStatus().then(function (status) {
       if (!looksProtected(status) || prompting) return;
-      prompting = true;
-      askPin().then(function (ok) {
-        prompting = false;
-        if (ok) location.reload();
-      });
+      promptPin();
     });
+  }
+
+  function maybePromptFromBody(body) {
+    if (!body || typeof body !== 'object') return;
+    if (body.error === 'pin_required' || body.Error === 'pin_required') promptPin();
   }
 
   window.addEventListener('hashchange', evaluate);
@@ -113,6 +172,25 @@
     if (url.indexOf('/Sessions/Logout') >= 0) {
       api('/PerDevicePinLock/Lock', { method: 'POST', body: {} }).catch(function () {});
     }
-    return originalFetch.apply(this, arguments);
+    return originalFetch.apply(this, arguments).then(function (res) {
+      if (res && res.status === 403) {
+        res.clone().json().then(maybePromptFromBody).catch(function () {});
+      }
+      return res;
+    });
+  };
+
+  var originalOpen = XMLHttpRequest.prototype.open;
+  var originalSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__pdpinUrl = String(url || '');
+    return originalOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    this.addEventListener('load', function () {
+      if (this.status !== 403) return;
+      try { maybePromptFromBody(JSON.parse(this.responseText || '{}')); } catch (e2) {}
+    });
+    return originalSend.apply(this, arguments);
   };
 })();

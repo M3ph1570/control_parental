@@ -28,21 +28,61 @@
   <script>
     var params = new URLSearchParams(location.search);
     var wanted = params.get('deviceId') || '';
-    var token = params.get('api_key') || localStorage.getItem('pinlock_token') || '';
+
+    function storedToken() {
+      var direct = params.get('api_key') || localStorage.getItem('pinlock_token') || '';
+      if (direct) return direct;
+      try {
+        if (window.ApiClient && ApiClient.accessToken) {
+          var live = ApiClient.accessToken();
+          if (live) return live;
+        }
+      } catch (e0) {}
+      try {
+        var raw = localStorage.getItem('jellyfin_credentials') || localStorage.getItem('servercredentials3') || '';
+        var data = raw ? JSON.parse(raw) : null;
+        var servers = (data && (data.Servers || data.servers)) || [];
+        for (var i = 0; i < servers.length; i++) {
+          var tok = servers[i].AccessToken || servers[i].accessToken;
+          if (tok) return tok;
+        }
+      } catch (e1) {}
+      return '';
+    }
+
+    function storedDeviceId() {
+      try {
+        if (window.ApiClient && ApiClient.deviceId) return ApiClient.deviceId() || '';
+      } catch (e2) {}
+      return localStorage.getItem('_deviceId2') || '';
+    }
+
     function headers() {
       var h = { 'Content-Type': 'application/json' };
-      if (token) h['X-Emby-Token'] = token;
+      var token = storedToken();
+      if (token) {
+        h['X-Emby-Token'] = token;
+        h.Authorization = 'MediaBrowser Client="Jellyfin Web", Device="Web", DeviceId="' +
+          storedDeviceId() + '", Version="1.0.0", Token="' + token + '"';
+      }
       return h;
     }
+
+    function deviceField(device, camel, pascal) {
+      return (device && (device[camel] || device[pascal])) || '';
+    }
+
     fetch('/PerDevicePinLock/Devices', { headers: headers(), credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (devices) {
         var sel = document.getElementById('device');
         (devices || []).forEach(function (d) {
           var opt = document.createElement('option');
-          opt.value = d.deviceId;
-          opt.textContent = (d.deviceName || d.deviceId) + (d.unlocked ? ' (unlocked)' : '');
-          if (wanted && d.deviceId === wanted) opt.selected = true;
+          var id = deviceField(d, 'deviceId', 'DeviceId');
+          opt.value = id;
+          opt.textContent = (deviceField(d, 'deviceName', 'DeviceName') || id) +
+            ((d.unlocked || d.Unlocked) ? ' (unlocked)' : '');
+          if (wanted && id === wanted) opt.selected = true;
           sel.appendChild(opt);
         });
       })
@@ -60,7 +100,7 @@
       }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
         .then(function (res) {
           msg.className = res.ok ? 'ok' : 'err';
-          msg.textContent = res.ok ? 'Device unlocked. You can return to the app.' : (res.body.message || 'Unlock failed.');
+          msg.textContent = res.ok ? 'Device unlocked. You can return to the app.' : (res.body.message || res.body.Message || 'Unlock failed.');
         });
     };
   </script>

@@ -1,7 +1,7 @@
 ---
 name: "Per-Device PIN Lock"
 guid: "8f3c1d2a-6b47-4e91-9c0a-2d7e5f18b4c3"
-version: "1.0.3.0"
+version: "1.0.4.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 owner: "M3ph1570"
@@ -10,4 +10,4 @@ description: "Requires a per-user PIN before one device can open protected libra
 category: "General"
 artifacts:
   - "Jellyfin.Plugin.PerDevicePinLock.dll"
-changelog: "Publish a repository catalog entry with plugin image and package checksum."
+changelog: "Show the PIN dialog in Jellyfin Web and authenticate Status, Unlock, and Lock with the browser session."
